@@ -21,7 +21,7 @@ spec:
     spec:
       containers:
         - name: web
-          image: ghcr.io/cyrus450/devops-pbl:v1
+          image: ghcr.io/cyrus450/devops-pbl:v2
           imagePullPolicy: IfNotPresent
           ports:
             - containerPort: 8080
