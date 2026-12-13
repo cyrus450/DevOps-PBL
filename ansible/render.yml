@@ -1,0 +1,16 @@
+- name: Generate the demo Kubernetes manifests
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  tasks:
+    - name: Check the selected release
+      ansible.builtin.assert:
+        that: release in ['v1', 'v2']
+    - name: Render Deployment and Service
+      ansible.builtin.template:
+        src: "{{ item }}.yaml.j2"
+        dest: "{{ playbook_dir }}/../gitops/dev/{{ item }}.yaml"
+        mode: '0644'
+      loop:
+        - deployment
+        - service

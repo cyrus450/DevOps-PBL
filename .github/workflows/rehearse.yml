@@ -1,0 +1,56 @@
+name: Rehearse release and rollback
+on: workflow_dispatch
+permissions:
+  contents: write
+  packages: write
+jobs:
+  demo:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      DEMO_BRANCH: rehearsal/${{ github.run_id }}-${{ github.run_attempt }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Install tools and build release images
+        run: |
+          curl -fsSL https://kind.sigs.k8s.io/dl/v0.33.0/kind-linux-amd64 -o "$RUNNER_TEMP/kind"
+          sudo install "$RUNNER_TEMP/kind" /usr/local/bin/kind
+          make deps images
+      - name: Publish the demo images to GHCR
+        env:
+          REGISTRY_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          printf '%s' "$REGISTRY_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          for version in v1 v2; do docker push "ghcr.io/cyrus450/devops-pbl:$version"; done
+      - name: Prepare a rehearsal branch at v1
+        run: |
+          git config user.name 'GitOps demo'
+          git config user.email 'demo@users.noreply.github.com'
+          git switch -c "$DEMO_BRANCH"
+          make render VERSION=v1
+          git add gitops/dev
+          git diff --cached --quiet || git commit -m 'Start rehearsal at v1'
+          git push -u origin "$DEMO_BRANCH"
+      - name: Start cluster and verify v1
+        env:
+          DEMO_REPO_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          bash scripts/setup.sh
+          make verify VERSION=v1
+      - name: Release v2 through Git
+        run: |
+          make render VERSION=v2
+          git diff
+          git add gitops/dev
+          git commit -m 'Deploy v2'
+          git push
+          make verify VERSION=v2
+      - name: Revert release and verify v1
+        run: |
+          git revert --no-edit HEAD
+          git push
+          make verify VERSION=v1
+          make status
